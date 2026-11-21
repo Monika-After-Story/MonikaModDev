@@ -62,6 +62,22 @@ init 50 python in mas_r8_testing:
         ctx.r8_checkbox_touched = False
 
 
+init 999 python in mas_r8_testing:
+    import store
+    from store.mas_reset import ch30_reset
+
+    @ch30_reset()
+    def need_to_confirm():
+        """
+        Pushes r8 testing event if we need to confirm r8 testing
+        """
+        if persistent._mas_r8_need_to_confirm_testing:
+            MASEventList.push("mas_r8_testing", skipeval=True, notify=True)
+        else:
+            # remove the event otherwise
+            mas_rmallEVL("mas_r8_testing")
+
+
 init 5 python:
     # NOTE: this should never be unlocked unless the user clicks the R8 checbox
     #   and goes through this event at least once.
