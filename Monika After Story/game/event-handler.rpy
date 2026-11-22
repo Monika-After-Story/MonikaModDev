@@ -1560,6 +1560,15 @@ init -1 python in evhand:
     class EventListItem(object):
         """
         Representation of an EventListItem (ELI)
+
+        Props:
+            event_label - event label
+            eventlabel - event label
+            ev_label - event label
+            evl - event label
+            notify - if this event triggers a notify
+            context - event context
+            ctx - event context
         """
         # default values for each main param
         # make sure this matches push/queue
@@ -2103,6 +2112,32 @@ init python:
 
         # event list functions
 
+        @classmethod
+        def cancel(cls, event_label, one=False):
+            """
+            Cancels events on the list
+
+            IN:
+                event_label - renpy label of the event to cancel
+                one - pass True to only cancel the first (soonest) event on the
+                    list
+
+            RETURNS: true if at least 1 event was cancelled
+            """
+            position = cls._find(event_label)
+            removed = False
+
+            while position >= 0:
+                persistent.event_list.pop(position)
+                removed = True
+                if one:
+                    return removed
+
+            return removed
+
+        # alias
+        rm = cancel
+
         @staticmethod
         def clean():
             """
@@ -2131,6 +2166,34 @@ init python:
 
                 else:
                     persistent.event_list.pop(index)
+
+        @classmethod
+        def _find(cls, event_label):
+            """
+            Finds index of an event in the list
+
+            IN:
+                event_label - a renpy label for the event to find
+
+            RETURNS: index of the event in the event list, -1 if not found
+            """
+            for index, item in enumerate(cls.iter()):
+                if item.evl == event_label:
+                    return index
+
+            return -1
+
+        @classmethod
+        def has(cls, event_label):
+            """
+            Checks if the list has an event
+
+            IN:
+                event_label - a renpy label for the event to look for
+
+            RETURNS: true if the list has an event with the given label
+            """
+            return cls._find(event_label) >= 0
 
         @staticmethod
         def iter():
@@ -2269,6 +2332,28 @@ init python:
             if skipeval:
                 mas_idle_mailbox.send_skipmidloopeval()
 
+        @classmethod
+        def push_if_not_has(cls, 
+                            event_label,
+                            skipeval=False,
+                            notify=False,
+                            context=None):
+            """
+            Pushes an event to the list if it is not already on there. This
+            will make the event trigger next unless something else is pushed.
+
+            NOTE: this should really be the default push behavior
+
+            IN: see params for push
+            """
+            if not cls.has(event_label):
+                cls.push(
+                    event_label,
+                    skipeval=skipeval,
+                    notify=notify,
+                    context=context
+                )
+
         @staticmethod
         def _push_eli(eli):
             """
@@ -2300,6 +2385,20 @@ init python:
                 notify,
                 context
             ))
+
+        @classmethod
+        def queue_if_not_has(cls, event_label, notify=False, context=None):
+            """
+            Queues an event to the list if its not already on there - this
+            will make the event trigger, but not right away unless the list
+            is empty.
+
+            NOTE: this should really be the default queue behavior
+
+            IN: see params for queue
+            """
+            if not cls.has(event_label):
+                cls.queue(event_label, notify=notify, context=context)
 
         @staticmethod
         def _queue_eli(eli):
@@ -2793,6 +2892,7 @@ init python:
         return renpy.seen_label(event_label) or mas_inEVL(event_label)
 
 
+    # NOTE: plan to deprecate after more functions moved to MASEventList
     def mas_findEVL(event_label):
         """
         Finds index of the given event label in the even tlist
@@ -2802,13 +2902,10 @@ init python:
 
         RETURNS: index of the event in teh even tlist, -1 if not found
         """
-        for index, item in enumerate(MASEventList.iter()):
-            if item.evl == event_label:
-                return index
-
-        return -1
+        return MASEventList._find(event_label)
 
 
+    @store.mas_utils.deprecated(use_instead="MASEventList.has")
     def mas_inEVL(event_label):
         """
         This checks if an event is in the event list
@@ -2818,9 +2915,10 @@ init python:
 
         RETURNS: True if in event list, False if not
         """
-        return mas_findEVL(event_label) > -1
+        return MASEventList.has(event_label)
 
 
+    @store.mas_utils.deprecated(use_instead="MASEventList.cancel")
     def mas_rmEVL(event_label):
         """
         REmoves an event from the event list if it exists
@@ -2828,11 +2926,10 @@ init python:
         IN:
             event label to remove
         """
-        position = mas_findEVL(event_label)
-        if position >= 0:
-            persistent.event_list.pop(position)
+        MASEventList.cancel(event_label, one=True)
 
 
+    @store.mas_utils.deprecated(use_instead="MASEventList.cancel")
     def mas_rmallEVL(event_label):
         """
         Removes all events with athe given label
@@ -2840,10 +2937,7 @@ init python:
         IN:
             event label to remove
         """
-        position = mas_findEVL(event_label)
-        while position >= 0:
-            mas_rmEVL(event_label)
-            position = mas_findEVL(event_label)
+        MASEventList.cancel(event_label)
 
 
     def restartEvent():
