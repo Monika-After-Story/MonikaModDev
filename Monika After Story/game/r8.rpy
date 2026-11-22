@@ -20,15 +20,16 @@ default persistent._mas_pm_enabled_r8_testing = False
 default persistent._mas_pm_touched_r8_testing = False
 # true if player touched the r8 checkbox at all
 
-init 49 python in mas_r8_testing_ctx:
-
-    r8_checkbox_touched = False
-    # set when the r8 checkbox has been touched
 
 init 50 python in mas_r8_testing:
     import store
-    import store.mas_r8_testing_ctx as ctx
-    from store import MASEventList, mas_rmallEVL, persistent
+    import store.mas_updater as mas_updater
+    from store import MASEventList, mas_rmallEVL, persistent, MASUpdaterDisplayable
+    from store.mas_threading import MASAsyncWrapper
+
+    ctx = store.mas_utils.IsolatedFlexProp()
+    ctx.r8_checkbox_touched = False
+    # set when the r8 checkbox has been touched
 
     def _onclick_r8_checkbox():
         """
@@ -52,19 +53,71 @@ init 50 python in mas_r8_testing:
         # NOTE: this is here to avoid having to reset midloopeval skip
         if persistent._mas_r8_need_to_confirm_testing:
             # should immediately talk to the player about this
-            MASEventList.push("mas_r8_testing", skipeval=True, notify=True)
+            _push_r8_confirmation_event()
 
         elif ctx.r8_checkbox_touched and not persistent._mas_r8_testing_enabled:
             # user touched the checkbox, but testing is not enabled, assume they dont want to test anymore
             persistent._mas_r8_testing_confirmed = False
+            _rm_r8_confirmation_event()
 
         # clear checkbox touch status
         ctx.r8_checkbox_touched = False
 
 
+    def _push_r8_confirmation_event():
+        """
+        Pushes the r8 confirmation event if its not already there
+        """
+        MASEventList.push_if_not_has("mas_r8_testing", skipeval=True, notify=True)
+
+
+    def _rm_r8_confirmation_event():
+        """
+        Removes the r8 confirmation event if its already there
+        """
+        MASEventList.cancel("mas_r8_testing")
+
+
+    def __checkr8_update():
+        """
+        checks for an r8 update. Assumed to be triggered by user/Monika
+
+        RETURNS:
+            "update folder issue" - if cannot update because update folder
+                failed to copy over
+            "cannot update" - if some unknown issue with the updater
+        """
+        # presumed to be r8, but this also checks if update files set up
+        mas_updater.force_r8 = True
+        update_link = mas_updater.checkUpdate()
+
+        if not update_link:
+            if not persistent._mas_can_update:
+                return R8_UPDATE_FOLDER_ISSUE
+            return R8_UPDATE_CANNOT
+
+        thread_result = list()
+        MASUpdaterDisplayable._sendRequest(update_link, thread_result)
+        mas_updater.force_r8 = False
+
+        if len(thread_result) > 0:
+            return thread_result.pop()
+
+        return R8_UPDATE_UNKNOWN_ISSUE
+
+
+    R8_UPDATE_UNKNOWN_ISSUE = "unknown issue"
+    R8_UPDATE_FOLDER_ISSUE = "folder issue"
+    R8_UPDATE_CANNOT = "cannot update"
+
+    # r8 update checker
+    R8_CHECKER = MASAsyncWrapper(__checkr8_update)
+
+
 init 999 python in mas_r8_testing:
     import store
     from store.mas_reset import ch30_reset
+
 
     @ch30_reset()
     def need_to_confirm():
@@ -72,10 +125,9 @@ init 999 python in mas_r8_testing:
         Pushes r8 testing event if we need to confirm r8 testing
         """
         if persistent._mas_r8_need_to_confirm_testing:
-            MASEventList.push("mas_r8_testing", skipeval=True, notify=True)
+            _push_r8_confirmation_event()
         else:
-            # remove the event otherwise
-            mas_rmallEVL("mas_r8_testing")
+            _rm_r8_confirmation_event()
 
 
 init 5 python:
@@ -90,7 +142,31 @@ init 5 python:
 
 label mas_r8_testing:
 
+    # abort if not going to confirm anymore
+    if not persistent._mas_r8_need_to_confirm_testing:
+        return
+
+    # NOTE: dont actually end - always check before starting
+    $ store.mas_r8_testing.R8_CHECKER.end()
+    $ store.mas_r8_testing.R8_CHECKER.start()
+
     m 1eua "TODO: wow r8"
+
+label mas_r8_testing_loop_start:
+
+    if not store.mas_r8_testing.R8_CHECKER.done():
+        m "i must wait..."
+        jump mas_r8_testing_loop_start
+
+    $ result = store.mas_r8_testing.R8_CHECKER.get()
+
+    if result == MASUpdaterDisplayable.STATE_UNAVAILABLE:
+        m "the r8 update is NOT available yet"
+    else:
+        m " uh smething else happen uh oh"
+
+    # TODO:
+
 
     # TODO:
     # Case 1: user clicks checkbox for first time

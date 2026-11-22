@@ -15,9 +15,12 @@ define mas_updater.unstable = "http://dzfsgufpiee38.cloudfront.net/updates.json"
 
 # v0.13.0+ s3 links
 # NOTE: no unstable - normal r8 links in r8 build
-define mas_updater.r8 = "http://d24r4ac2pb37di.cloudfront.net/updates.json"
+define mas_updater.r8 = "http://d26jcge1ttd3dd.cloudfront.net/updates.json"
 
 define mas_updater.force = False
+define mas_updater.force_r8 = False # set to force r8 build checking
+# NOTE: this is because r8 testing builds are TEMPORARY
+
 define mas_updater.timeout = 10 # timeout default
 define mas_updater._forced_updater_start_state = None
 
@@ -113,6 +116,11 @@ init -1 python:
         # didnt get a valid json from server
         # Update button becomes retry and is enabled. cancel button enabled
         STATE_BAD_JSON = 5
+
+        # no update data is available
+        # placeholder for future updates
+        # update and cancel hidden, ok button is shown and enabled
+        STATE_UNAVAILABLE = 6
 
 
         def __init__(self, update_link, start_state=None):
@@ -464,6 +472,7 @@ init -1 python:
                 thread_result.append(MASUpdaterDisplayable.STATE_BAD_JSON)
                 return
 
+            
             latest_version = _mod.get("pretty_version", None)
 
             if latest_version is None:
@@ -472,7 +481,35 @@ init -1 python:
                 return
 
             # old version check
-            if persistent._mas_unstable_mode:
+            if persistent._mas_r8_testing_confirmed or store.mas_updater.force_r8:
+                # for now check availibity
+                if latest_version == "unavailable":
+                    # r8 builds are not ready
+                    thread_result.append(MASUpdaterDisplayable.STATE_UNAVAILABLE)
+                    return
+
+                # split on the "r8" text
+                lv_r8_build_number = store.mas_utils.tryparseint(
+                    latest_version.partition(".r8.")[2],
+                    default=None
+                )
+
+                # None if current version is not r8
+                r8_build_number = store.mas_utils.tryparseint(
+                    config.version.partition(".r8.")[2],
+                    default=None
+                )
+
+                if lv_r8_build_number is None:
+                    thread_result.append(MASUpdaterDisplayable.STATE_BAD_JSON)
+                    return
+
+                should_not_update = (
+                    r8_build_number is not None 
+                    and lv_r8_build_number <= r8_build_number
+                )
+
+            elif persistent._mas_unstable_mode:
                 # rpartion the ., the last item should be build number
                 lv_build_number = store.mas_utils.tryparseint(
                     latest_version.rpartition(".")[2],
@@ -486,15 +523,15 @@ init -1 python:
                     thread_result.append(MASUpdaterDisplayable.STATE_BAD_JSON)
                     return
 
-                lv_is_old = lv_build_number <= build_number
+                should_not_update = lv_build_number <= build_number
 
             else:
                 # just replcae dots with underscores, prefix v
                 parsed_version = "v" + latest_version.replace(".", "_")
-                lv_is_old = parsed_version in store.updates.version_updates
+                should_not_update = parsed_version in store.updates.version_updates
 
             # okay we have a latest version, compare to the current version
-            if latest_version == config.version or lv_is_old:
+            if latest_version == config.version or should_not_update:
                 # same version (or version on server is older)
                 thread_result.append(MASUpdaterDisplayable.STATE_UPDATED)
 
@@ -534,7 +571,10 @@ init -1 python:
                 )
                 display_buttons = self._checking_buttons
 
-            elif self._state == self.STATE_UPDATED:
+            elif (
+                    self._state == self.STATE_UPDATED
+                    or self._state == self.STATE_UNAVAILABLE
+                ):
                 # no update avaiable
                 display_text = renpy.render(
                     self._text_noupdate,
@@ -639,7 +679,10 @@ init -1 python:
                     if self._button_cancel.event(ev, x, y, st):
                         return self.cancel_value()
 
-                elif self._state == self.STATE_UPDATED:
+                elif (
+                        self._state == self.STATE_UPDATED
+                        or self._state == self.STATE_UNAVAILABLE
+                    ):
                     # no update found
 
                     if self._button_ok.event(ev, x, y, st):
@@ -689,12 +732,17 @@ init python in mas_updater:
 
         curr_time = time.time()
 
-        if renpy.game.persistent._mas_unstable_mode:
+        # decide update URL
+        if renpy.game.persistent._mas_r8_testing_confirmed or force_r8:
+            update_link = r8
+
+        elif renpy.game.persistent._mas_unstable_mode:
             update_link = unstable
 
         else:
             update_link = regular
 
+        # check last update time
         last_updated = renpy.game.persistent._update_last_checked.get(update_link, 0)
 
         if last_updated > curr_time:
@@ -721,7 +769,7 @@ init python in mas_updater:
         # notify user
         renpy.game.persistent._mas_can_update = can_update
 
-        if force:
+        if force: # force in global scope
             check_wait = 0
         else:
             # wait 24 hours before updating
@@ -781,6 +829,7 @@ init 10 python:
         )
         the_thread.daemon = True
         the_thread.start()
+
 
 # Update cleanup flow:
 init -894 python:
