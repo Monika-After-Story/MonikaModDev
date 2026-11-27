@@ -147,9 +147,14 @@ label mas_r8_testing:
         return
 
     # NOTE: dont actually end - always check before starting
-    $ store.mas_r8_testing.R8_CHECKER.end()
-    $ store.mas_r8_testing.R8_CHECKER.start()
+    python:
+        if store.mas_r8_testing.R8_CHECKER.ready:
+            store.mas_r8_testing.R8_CHECKER.start()
+            checking_r8_update = True
+        else:
+            checking_r8_update = False
 
+    # TODO: show surprise, tell player about the r8 checkbox and r8 testing
     m 1eua "TODO: wow r8"
 
 label mas_r8_testing_loop_start:
