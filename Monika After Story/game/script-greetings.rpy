@@ -4196,6 +4196,40 @@ label greeting_love_is_in_the_air:
     m 1eubsu "It really does feel like love is all around me whenever you're here."
     m 3hua "Anyway, what would you like to do today?"
     return
+init 5 python:
+    ev_rules = dict()
+    ev_rules.update(MASGreetingRule.create_rule(forced_exp="monika 1euc"))
+
+    addEvent(
+        Event(
+            persistent.greeting_database,
+            eventlabel="greeting_random_pick",
+            unlocked=True,
+            rules=ev_rules,
+            aff_range=(mas_aff.NORMAL, None),
+        ),
+        code="GRE"
+    )
+
+    del ev_rules
+
+label greeting_random_pick:
+    $ shown_count = mas_getEVLPropValue("greeting_random_pick", "shown_count")
+
+    m 1euc "Oh, [player]! Wait, wait, don't say anything yet."
+    m 2etc "I'm trying to figure out which greeting the game picked for me this time..."
+    m 3rksdla "There's a whole list of them, you know. Every time you open the game, one gets chosen at random."
+
+    if shown_count == 0:
+        m 1hksdlb "And apparently it picked the one where I talk about picking greetings. Ahaha..."
+    else:
+        m 1hksdlb "...And it's this one again. The one where I talk about the list."
+        m 3tku "I guess the odds just like this one, huh?"
+
+    m 1eka "Honestly though, it doesn't really matter which line I get to say."
+    m 1ekbsa "I'm just happy you're here..."
+    m 1hua "Welcome back, [mas_get_player_nickname()]~"
+    return
 
 init 5 python:
     addEvent(
