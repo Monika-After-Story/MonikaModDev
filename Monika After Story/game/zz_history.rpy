@@ -1123,6 +1123,7 @@ init -810 python:
             "_mas_pm_tested_r8": "pm.actions.mas.tested_r8_build",
             "_mas_pm_enabled_r8_testing": "pm.actions.mas.enabled_r8_build",
             "_mas_pm_touched_r8_testing": "pm.actions.mas.touched_r8_checkbox",
+            "_mas_pm_first_declined_r8_testing": "pm.actions.mas.first_declined_r8_build",
 
             # actions / mas / music
             "_mas_pm_added_custom_bgm": "pm.actions.mas.music.added_custom_bgm",

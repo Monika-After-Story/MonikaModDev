@@ -17,6 +17,9 @@ default persistent._mas_pm_tested_r8 = False
 default persistent._mas_pm_enabled_r8_testing = False
 # true if player ever enabled r8 testing and confimred with Monika
 
+default persistent._mas_pm_first_declined_r8_testing = False
+# true if the player said no to the r8 testing on first ask
+
 default persistent._mas_pm_touched_r8_testing = False
 # true if player touched the r8 checkbox at all
 
@@ -146,7 +149,7 @@ label mas_r8_testing:
     if not persistent._mas_r8_need_to_confirm_testing:
         return
 
-    # NOTE: dont actually end - always check before starting
+    # start checking for an update if able
     python:
         if store.mas_r8_testing.R8_CHECKER.ready:
             store.mas_r8_testing.R8_CHECKER.start()
@@ -154,8 +157,38 @@ label mas_r8_testing:
         else:
             checking_r8_update = False
 
+    # TODO: please consider low aff flows
+    # NOTE: or maybe we just not allow checkobx when aff is too low???
+
     # TODO: show surprise, tell player about the r8 checkbox and r8 testing
     m 1eua "TODO: wow r8"
+    if persistent._mas_pm_enabled_r8_testing:
+        m 1eua "you enabled checkbox again i must reconfirm your intent and give you the opportunity to ask questions"
+        # (pensive) I see you've enabled the chckbox again.
+        # since you already know the deal, are you confirming to re-enable the testing build?
+        # TODO: menu
+    else:
+        m 6wuo "[player]!"
+        # (pensive) I see you've enabled the checkbox I added
+        m "I explain what the checkbox is about"
+        m "something about how ive been wroking on this for a while (if long playtime)"
+        m "if short playtime, had a burst of inspo and worked really hard on something"
+        m "mention still work in progress, but would be excited for player to help test"
+        m "mention the downsides to testing, and possible risks"
+        m "ask user if they would like to particpiate in r8 testing"
+
+label mas_r8_testing_confirm_with_user:
+    m "want to test r8?"
+    menu:
+        "I have questions":
+            pass # go to the questions label and come back?
+            jump mas_r8_testing_confirm_with_user
+        "Yes":
+            # TODO: confirm 2 times before enabling
+            pass # sweet
+        "No":
+            pass # is ok
+
 
 label mas_r8_testing_loop_start:
 
@@ -186,3 +219,6 @@ label mas_r8_testing_loop_start:
 
     return 
 
+label mas_r8_testing_questions:
+    m "time to answer questions"
+    return
