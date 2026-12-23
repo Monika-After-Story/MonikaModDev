@@ -1,4 +1,4 @@
-#NOTE: This ONLY works for Windows atm
+#NOTE: This ONLY works for Windows atm (Added macOS)
 
 #Whether Monika can use notifications or not
 default persistent._mas_enable_notifications = False
@@ -115,7 +115,46 @@ init python in mas_windowutils:
             store.mas_windowreacts.can_do_windowreacts = False
 
             store.mas_utils.mas_log.warning("Cannot detect current session type, disabling notifications.")
+    elif renpy.macos:
+         import subprocess
+        import threading
 
+        script = (
+            'tell application "System Events"\n'
+            '    set frontProc to first application process whose frontmost is true\n'
+            '    set appName to name of frontProc\n'
+            '    set winTitle to ""\n'
+            '    try\n'
+            '        set winTitle to name of front window of frontProc\n'
+            '    end try\n'
+            '    return appName & "||" & winTitle\n'
+            'end tell'
+        )
+        try:
+            proc = subprocess.Popen(
+                ["osascript", "-e", script],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE
+            )
+            timer = threading.Timer(1.5, proc.kill)
+            timer.start()
+            try:
+                out, _ = proc.communicate()
+            finally:
+                timer.cancel()
+
+            if proc.returncode == 0 and out:
+                decoded = out.decode("utf-8", errors="ignore").strip()
+                if "||" in decoded:
+                    app_name, win_title = decoded.split("||", 1)
+                    app_name = app_name.strip()
+                    win_title = win_title.strip()
+                    if win_title and app_name:
+                        return u"{0} - {1}".format(win_title, app_name)
+                    return win_title or app_name
+        except Exception:
+            pass
+        return u""
     else:
         store.mas_windowreacts.can_do_windowreacts = False
 
